@@ -29,8 +29,10 @@ repository:
 | File | Per chi |
 | --- | --- |
 | `kiosk-session_<versione>_amd64.deb` | Linux Mint, Ubuntu, Debian (amd64) |
-| `kiosk-session-static-amd64` | qualsiasi Linux x86-64 con glibc oppure musl: binario statico |
-| `kiosk-session-glibc-amd64` | binario dinamico, per chi preferisce |
+| `kiosk-session_<versione>_linux_amd64.tar.gz` | archivio portabile per qualsiasi distribuzione Linux x86-64 (include binario statico, unità systemd e script `deploy/install.sh`) |
+| `kiosk-session-static-amd64` | qualsiasi Linux x86-64 con glibc oppure musl: binario statico singolo |
+| `kiosk-session-glibc-amd64` | binario dinamico singolo |
+| `SHA256SUMS.txt` | somme SHA-256 di tutti i file pubblicati |
 
 Il `.deb` è costruito su Ubuntu 22.04 e richiede glibc 2.35 o successivo
 (Mint 21 e 22, Ubuntu 22.04 e successivi, Debian 12 e successivi). Il binario
