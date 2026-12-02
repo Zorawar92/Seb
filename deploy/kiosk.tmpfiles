@@ -1,0 +1,2 @@
+# Directory di lavoro della sessione kiosk (socket di amministrazione).
+d /run/kiosk 0700 kiosk kiosk -

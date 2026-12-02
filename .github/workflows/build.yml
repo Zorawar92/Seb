@@ -1,0 +1,139 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test e build (glibc)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --release
+      - name: Verifica di fumo sul binario
+        run: |
+          ./target/release/kiosk-session help
+          HASH="$(printf 'segreto-test\n' | ./target/release/kiosk-session hash-password --stdin --iterations 10000)"
+          test -n "$HASH"
+          ./target/release/kiosk-session gen-config --start-url https://esempio.it/esame --allowed 'https://esempio.it/*' > /tmp/sample.conf
+          sed -i \
+            -e "s|quit_password_hash = \".*\"|quit_password_hash = \"${HASH}\"|" \
+            -e "s|lockdown.require_checks = true|lockdown.require_checks = false|" \
+            -e "s|admin.socket = \".*\"|admin.socket = \"/tmp/kiosk-smoke.sock\"|" \
+            -e "s|log.path = \".*\"|log.path = \"/tmp/kiosk-smoke.log\"|" \
+            /tmp/sample.conf
+          ./target/release/kiosk-session run --config /tmp/sample.conf --dry-run
+          ./target/release/kiosk-session render-policies --config /tmp/sample.conf > /tmp/policies.json
+          python3 -c "import json; d=json.load(open('/tmp/policies.json')); assert d['URLBlocklist']==['*']"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-glibc-amd64
+          path: target/release/kiosk-session
+          if-no-files-found: error
+
+  static:
+    name: Build statico (musl)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust con il target musl
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal --target x86_64-unknown-linux-musl
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test
+        run: cargo test --release --target x86_64-unknown-linux-musl --workspace
+      - name: Build
+        run: cargo build --release --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-static-amd64
+          path: target/x86_64-unknown-linux-musl/release/kiosk-session
+          if-no-files-found: error
+
+  deb:
+    name: Pacchetto .deb
+    runs-on: ubuntu-22.04
+    needs: test
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: cargo build --release
+      - name: Costruisci il pacchetto
+        run: |
+          VERSION="$(grep -m1 '^version' crates/kiosk-session/Cargo.toml | cut -d'"' -f2)"
+          bash deploy/build-deb.sh "$VERSION" amd64 target/release/kiosk-session
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb
+          sudo dpkg -i dist/*.deb
+          /usr/bin/kiosk-session help
+          test -f /lib/systemd/system/kiosk-session.service
+          test -f /lib/systemd/system/kiosk-console.service
+          test -x /usr/share/kiosk/install.sh
+          test -f /etc/kiosk/session.conf.example
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-deb-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [test, static, deb]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v0.1.0"
+          fi
+          mkdir -p release-files
+          cp artifacts/kiosk-session-glibc-amd64/kiosk-session release-files/kiosk-session-glibc-amd64
+          cp artifacts/kiosk-session-static-amd64/kiosk-session release-files/kiosk-session-static-amd64
+          cp artifacts/kiosk-session-deb-amd64/*.deb release-files/
+          chmod +x release-files/kiosk-session-glibc-amd64 release-files/kiosk-session-static-amd64
+          tar -czf "release-files/kiosk-session_${TAG#v}_linux_amd64.tar.gz" \
+            -C release-files kiosk-session-static-amd64 kiosk-session-glibc-amd64 \
+            -C "$GITHUB_WORKSPACE" README.md LICENSE deploy/install.sh \
+            deploy/kiosk-session.service deploy/kiosk-console.service \
+            deploy/10-kiosk-logind.conf deploy/99-kiosk-sysctl.conf deploy/kiosk.tmpfiles
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          echo "=== SHA256SUMS ==="
+          cat release-files/SHA256SUMS.txt
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+          else
+            gh release create "$TAG" \
+              release-files/* \
+              --target "$GITHUB_SHA" \
+              --title "kiosk-session $TAG" \
+              --notes "Sessione kiosk per Linux (progetto indipendente; non è Safe Exam Browser). Include il pacchetto .deb per Linux Mint / Ubuntu / Debian, il binario statico x86_64 (musl) per qualsiasi distribuzione Linux e il binario glibc."
+          fi

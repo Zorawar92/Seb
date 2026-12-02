@@ -1,0 +1,31 @@
+[Unit]
+Description=Kiosk session (tty1)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/etc/kiosk/session.conf
+
+[Service]
+User=kiosk
+Group=kiosk
+# Registra una sessione logind: crea /run/user/<uid> (XDG_RUNTIME_DIR).
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=tty
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+IgnoreSIGPIPE=no
+ExecStart=/usr/bin/kiosk-session run --config /etc/kiosk/session.conf
+Restart=on-failure
+RestartSec=2s
+
+# Hardening: il servizio non ha bisogno di scrivere su /usr o /etc.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
