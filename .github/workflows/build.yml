@@ -86,9 +86,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          mkdir -p release-files
+          cp artifacts/kiosk-session-glibc-amd64/kiosk-session release-files/kiosk-session-glibc-amd64
+          cp artifacts/kiosk-session-static-amd64/kiosk-session release-files/kiosk-session-static-amd64
+          cp artifacts/kiosk-session-deb-amd64/*.deb release-files/
+          chmod +x release-files/kiosk-session-glibc-amd64 release-files/kiosk-session-static-amd64
+          (cd release-files && sha256sum * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" \
-            artifacts/kiosk-session-glibc-amd64/kiosk-session \
-            artifacts/kiosk-session-static-amd64/kiosk-session \
-            artifacts/kiosk-session-deb-amd64/*.deb \
+            release-files/* \
             --title "$GITHUB_REF_NAME" \
             --generate-notes

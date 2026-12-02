@@ -458,7 +458,7 @@ fn cmd_gen_config(args: &[String]) -> Result<(), Box<dyn Error>> {
     println!("# Tutto ciò che non corrisponde ad allowed_url è bloccato.");
     println!("quit_password_hash = \"{}\"", hash);
     println!();
-    println!("# Browser in modalità chiosco. {start_url} e {proxy_port} sono sostituiti");
+    println!("# Browser in modalità chiosco. {{start_url}} e {{proxy_port}} sono sostituiti");
     println!("# dalla sessione; gli argomenti sono separati da spazi.");
     println!("browser.command = \"/usr/bin/chromium\"");
     println!(
@@ -467,7 +467,7 @@ fn cmd_gen_config(args: &[String]) -> Result<(), Box<dyn Error>> {
     );
     println!();
     println!("# Compositor Wayland che mostra un solo client a tutto schermo.");
-    println!("# {browser} è sostituito dal comando del browser. Lasciare vuoto per non usarlo.");
+    println!("# {{browser}} è sostituito dal comando del browser. Lasciare vuoto per non usarlo.");
     println!("compositor.command = \"/usr/bin/cage\"");
     println!("compositor.args = \"-- {{browser}}\"");
     println!();
