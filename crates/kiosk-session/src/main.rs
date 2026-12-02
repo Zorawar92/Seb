@@ -534,8 +534,10 @@ fn cmd_render_policies(args: &[String]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-// Struttura `termios` di glibc: include le velocità della linea.
-#[cfg(target_env = "gnu")]
+// Struttura `termios`: su x86_64/arm64 Linux sia glibc sia musl includono
+// `c_ispeed` e `c_ospeed`. Usiamo una dimensione abbondante per `c_cc` così
+// `tcgetattr` non può mai scrivere oltre il buffer.
+#[cfg(any(target_env = "gnu", target_env = "musl"))]
 mod termios {
     #[derive(Clone, Copy)]
     #[repr(C)]
@@ -548,30 +550,7 @@ mod termios {
         pub c_cc: [u8; 32],
         pub c_ispeed: u32,
         pub c_ospeed: u32,
-    }
-
-    pub const ECHO: u32 = 0o10;
-    pub const TCSANOW: i32 = 0;
-    pub const STDIN_FD: i32 = 0;
-
-    extern "C" {
-        pub fn tcgetattr(fd: i32, termios_p: *mut Termios) -> i32;
-        pub fn tcsetattr(fd: i32, optional_actions: i32, termios_p: *const Termios) -> i32;
-    }
-}
-
-// Struttura `termios` di musl: senza le velocità della linea.
-#[cfg(target_env = "musl")]
-mod termios {
-    #[derive(Clone, Copy)]
-    #[repr(C)]
-    pub struct Termios {
-        pub c_iflag: u32,
-        pub c_oflag: u32,
-        pub c_cflag: u32,
-        pub c_lflag: u32,
-        pub c_line: u8,
-        pub c_cc: [u8; 32],
+        pub _pad: [u64; 4],
     }
 
     pub const ECHO: u32 = 0o10;

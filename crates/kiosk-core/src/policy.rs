@@ -66,7 +66,15 @@ pub fn normalize_url(url: &str) -> String {
 fn canonical_forms(url: &str) -> (String, Option<String>) {
     let primary = normalize_url(url);
     let alternate = match primary.split_once("://") {
-        Some((_, rest)) if rest == "/" => Some(primary[..primary.len() - 1].to_string()),
+        Some((_, rest))
+            if rest.ends_with('/')
+                && rest.len() > 1
+                && !rest[..rest.len() - 1].contains('/')
+                && !rest.contains('?')
+                && !rest.contains('#') =>
+        {
+            Some(primary[..primary.len() - 1].to_string())
+        }
         Some((_, rest))
             if !rest.is_empty()
                 && !rest.contains('/')
