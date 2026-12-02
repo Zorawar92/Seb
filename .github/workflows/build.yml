@@ -28,7 +28,12 @@ jobs:
           HASH="$(printf 'segreto-test\n' | ./target/release/kiosk-session hash-password --stdin --iterations 10000)"
           test -n "$HASH"
           ./target/release/kiosk-session gen-config --start-url https://esempio.it/esame --allowed 'https://esempio.it/*' > /tmp/sample.conf
-          sed -i "s|quit_password_hash = \".*\"|quit_password_hash = \"${HASH}\"|" /tmp/sample.conf
+          sed -i \
+            -e "s|quit_password_hash = \".*\"|quit_password_hash = \"${HASH}\"|" \
+            -e "s|lockdown.require_checks = true|lockdown.require_checks = false|" \
+            -e "s|admin.socket = \".*\"|admin.socket = \"/tmp/kiosk-smoke.sock\"|" \
+            -e "s|log.path = \".*\"|log.path = \"/tmp/kiosk-smoke.log\"|" \
+            /tmp/sample.conf
           ./target/release/kiosk-session run --config /tmp/sample.conf --dry-run
           ./target/release/kiosk-session render-policies --config /tmp/sample.conf > /tmp/policies.json
           python3 -c "import json; d=json.load(open('/tmp/policies.json')); assert d['URLBlocklist']==['*']"
