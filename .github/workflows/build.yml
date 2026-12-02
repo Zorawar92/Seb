@@ -1,0 +1,94 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test e build (glibc)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test
+        run: cargo test --workspace
+      - name: Build
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-glibc-amd64
+          path: target/release/kiosk-session
+          if-no-files-found: error
+
+  static:
+    name: Build statico (musl)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust con il target musl
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal --target x86_64-unknown-linux-musl
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: cargo build --release --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-static-amd64
+          path: target/x86_64-unknown-linux-musl/release/kiosk-session
+          if-no-files-found: error
+
+  deb:
+    name: Pacchetto .deb
+    runs-on: ubuntu-22.04
+    needs: test
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installa Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: cargo build --release
+      - name: Costruisci il pacchetto
+        run: |
+          VERSION="$(grep -m1 '^version' crates/kiosk-session/Cargo.toml | cut -d'"' -f2)"
+          bash deploy/build-deb.sh "$VERSION" amd64 target/release/kiosk-session
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiosk-session-deb-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, static, deb]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            artifacts/kiosk-session-glibc-amd64/kiosk-session \
+            artifacts/kiosk-session-static-amd64/kiosk-session \
+            artifacts/kiosk-session-deb-amd64/*.deb \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

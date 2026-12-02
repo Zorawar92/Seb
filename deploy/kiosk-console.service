@@ -1,0 +1,26 @@
+[Unit]
+Description=Kiosk admin console (tty2)
+After=kiosk-session.service
+BindsTo=kiosk-session.service
+Conflicts=getty@tty2.service
+
+[Service]
+# La console gira come root solo per poter raggiungere il socket della
+# sessione. Non legge file di configurazione: la password viene verificata
+# dalla sessione.
+User=root
+TTYPath=/dev/tty2
+StandardInput=tty
+StandardOutput=tty
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+IgnoreSIGPIPE=no
+ExecStart=/usr/bin/kiosk-session console --socket /run/kiosk/admin.sock
+Restart=always
+RestartSec=5s
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
